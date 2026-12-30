@@ -1,0 +1,68 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><title>Модель магазина · ЛР5</title>
+<style>
+body{max-width:960px;margin:36px auto;font:17px system-ui;background:#f3f5f9;color:#18293e}
+header,nav,article,section{padding:20px;background:white;border-radius:14px;margin-bottom:14px}
+header,nav,article,section div{display:flex;justify-content:space-between;align-items:center;gap:12px}
+header{background:#163550;color:white}input,button,select,a{font:inherit;border-radius:8px;padding:9px;margin:6px}
+input,select{border:1px solid #b7bfcc}button,a{background:#086960;color:white;border:0;text-decoration:none;cursor:pointer}
+section div{padding:9px}label{display:block}strong{color:#a43720}
+</style>
+<header><b>Учебный магазин</b>Локальная модель · Вариант 9</header>
+<nav hidden></nav><main></main>
+<script>
+const main=document.querySelector('main'),nav=document.querySelector('nav');
+const user=JSON.parse(sessionStorage.user||'null');
+const rub=n=>(n/100).toLocaleString('ru-RU')+' ₽';
+async function api(path,data){
+ const r=await fetch('/api/v1/'+path,{method:data?'POST':'GET',headers:{Authorization:'Bearer '+sessionStorage.token},body:JSON.stringify(data)});
+ return r.status===204?{}:r.json();
+}
+function draw(c){
+ return c.items.map(i=>`<article><b>${i.name}</b><span>${rub(i.price)}</span><span>Количество: ${i.quantity}</span><span>${rub(i.line_total)}</span></article>`).join('')+
+ '<section>'+Object.entries({'Сумма товаров':c.subtotal,'Скидка':c.discount,'Доставка':c.delivery,'Итого':c.total}).map(([k,v])=>`<div><b>${k}</b><span>${rub(v)}</span></div>`).join('')+'</section>';
+}
+async function render(){
+ const path=location.pathname;
+ if(!user){
+  nav.style.display='none';
+  main.innerHTML='<section><h1>Вход</h1><label>ФИО<input name="username"></label><label>Группа<input name="group"></label><button>Войти</button></section>';
+  main.querySelector('button').onclick=async()=>{
+   const u={username:document.querySelector('[name=username]').value,group:document.querySelector('[name=group]').value};
+   const r=await api('auth/login',u);
+   if(r.access_token){sessionStorage.token=r.access_token;sessionStorage.user=JSON.stringify(u);location.href='/'}
+  };return;
+ }
+ nav.innerHTML='<span></span><b></b><a href="/">Каталог</a><a href="/cart">Корзина</a><a href="/orders">Заказы</a><button>Выйти</button>';
+ nav.querySelector('span').textContent=user.username;nav.querySelector('b').textContent=user.group;
+ nav.querySelector('button').onclick=async()=>{await api('auth/logout',{});sessionStorage.clear();location.href='/'};
+ if(path==='/'){
+  const products=await api('products');
+  main.innerHTML='<h1>Каталог</h1><input type="search" placeholder="Поиск"><label>Категория<select><option value="">Все категории</option><option value="acc">Аксессуары</option></select></label><div></div>';
+  const q=main.querySelector('input'),cat=main.querySelector('select');
+  function filter(){main.querySelector('div').innerHTML=products.filter(p=>p.name.toLowerCase().includes(q.value.toLowerCase())&&(!cat.value||cat.value===p.category_id)).map(p=>`<article data-testid="product-card" data-product-id="${p.id}"><a href="/products/${p.id}">${p.name}</a>${rub(p.price)}</article>`).join('')}
+  q.oninput=cat.onchange=filter;filter();
+ }else if(path.startsWith('/products/')){
+  const p=(await api('products')).find(x=>path.endsWith('/'+x.id));
+  main.innerHTML=`<section><h1>${p.name}</h1>${rub(p.price)} · В наличии ${p.stock}<label>Количество<input type="number" value="1" min="1"></label><button>В корзину</button><strong></strong></section>`;
+  main.querySelector('button').onclick=async()=>{
+   const r=await api('cart/items',{product_id:p.id,quantity:Number(main.querySelector('input').value)});
+   main.querySelector('strong').textContent=r.message||'Добавлено';
+  };
+ }else if(path==='/cart'){
+  const c=await api('cart');
+  if(!c.items.length){main.innerHTML='<h1>Корзина пуста</h1>';return}
+  main.innerHTML=draw(c)+'<input placeholder="Промокод"><button id="promo">Применить</button><button id="buy">Оформить</button>';
+  document.querySelector('#promo').onclick=async()=>{await api('cart/promo',{code:main.querySelector('input').value});await render()};
+  document.querySelector('#buy').onclick=()=>{
+   main.innerHTML='<section><label>Получатель<input id="who"></label><label>Адрес<input id="where"></label><button>Подтвердить</button></section>';
+   main.querySelector('button').onclick=async()=>{
+    const o=await api('orders',{recipient:document.querySelector('#who').value,address:document.querySelector('#where').value});
+    if(o.id)main.innerHTML='<h1>Заказ оформлен</h1>';
+   };
+  };
+ }else if(path==='/orders'){
+  main.innerHTML='<h1>История</h1>'+(await api('orders')).map(o=>`<article><a href="/orders/${o.id}">Заказ ${o.id}</a>${rub(o.total)}</article>`).join('');
+ }else if(path.startsWith('/orders/'))main.innerHTML=draw(await api(path.slice(1)));
+}
+render();
+</script></html>
