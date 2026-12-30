@@ -61,7 +61,7 @@ test.beforeEach(async ({page, request}, info) => {
 });
 
 test('T01 Вход, отображение профиля и выход', async ({page}) => {
-  await expect(button(page,/войти/i)).toHaveText('Учебная ошибка');
+  await expect(button(page,/войти/i)).toHaveText('Войти');
   await login(page);
   for (const value of [username, group])
     expect(await page.getByText(value,{exact:false}).count() > 0 &&
